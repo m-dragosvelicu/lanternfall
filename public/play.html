@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#070b1d">
+<title>Lanternfall</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { font-size: 17px; background: radial-gradient(120% 70% at 50% 0%, #1a2252, var(--night) 70%) fixed; min-height: 100dvh;
+    -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+  #app { max-width: 480px; margin: 0 auto; min-height: 100dvh; display: flex; flex-direction: column; gap: 14px;
+    padding: calc(14px + env(safe-area-inset-top)) 16px calc(18px + env(safe-area-inset-bottom)); }
+  header { display: flex; align-items: center; gap: 10px; }
+  header .av { width: 40px; font-size: 20px; }
+  header .who { flex: 1; min-width: 0; } header .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  header small, .muted { color: var(--mist); font-size: .8em; }
+  header .timer { font-family: var(--serif); font-size: 30px; color: var(--amber-hi); font-variant-numeric: tabular-nums; }
+  h1 { font-size: 34px; text-align: center; } h2 { font-size: 24px; }
+  .eyebrow { font-family: var(--serif); letter-spacing: .3em; text-transform: uppercase; color: var(--amber); font-size: .72em; }
+  .center { text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; flex: 1; }
+  input { font: inherit; font-size: 22px; width: 100%; padding: 14px 16px; border-radius: 14px; border: 2px solid var(--line);
+    background: rgba(255,255,255,.06); color: var(--parch); text-align: center; outline: none; -webkit-user-select: text; user-select: text; }
+  input:focus { border-color: var(--amber); }
+  #code { letter-spacing: .4em; text-transform: uppercase; font-family: var(--serif); font-size: 32px; font-weight: 700; }
+  form { display: flex; flex-direction: column; gap: 12px; width: 100%; }
+  label { font-size: .8em; color: var(--mist); text-align: left; display: block; margin-bottom: 4px; }
+  .btn { width: 100%; font-size: 21px; padding: 16px; min-height: 60px; }
+  .err { color: #ff9c94; min-height: 1.3em; font-size: .9em; }
+
+  /* secret role card: hold to peek */
+  #card { position: relative; height: 170px; border-radius: 16px; overflow: hidden; flex: none; }
+  #card .face { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 12px 18px; text-align: center; transition: opacity .12s; }
+  #card .back { background: repeating-linear-gradient(45deg, #1a2150 0 12px, #151b44 12px 24px); box-shadow: inset 0 0 0 2px var(--line), inset 0 0 0 7px #10163a, inset 0 0 0 8px var(--amber); color: var(--amber-hi); }
+  #card .back b { font-family: var(--serif); font-size: 20px; letter-spacing: .08em; }
+  #card .front { opacity: 0; }
+  #card.peek .front { opacity: 1; } #card.peek .back { opacity: 0; }
+  #card .front h2 { font-size: 28px; line-height: 1.1; } #card .front .team { font-size: .72em; letter-spacing: .25em; text-transform: uppercase; font-weight: 700; }
+  #card .front p { margin: 2px 0 0; font-size: .82em; line-height: 1.3; }
+  .t-Mafia { color: #8c1d18; } .t-Town { color: #2f6b2a; } .t-Alone { color: #6a2a94; }
+
+  .panel { display: flex; flex-direction: column; gap: 10px; flex: 1; }
+  .list { display: flex; flex-direction: column; gap: 8px; }
+  .opt { display: flex; align-items: center; gap: 12px; min-height: 58px; padding: 8px 14px; border-radius: 14px; background: rgba(255,255,255,.06);
+    box-shadow: inset 0 0 0 2px transparent; text-align: left; width: 100%; font-size: 19px; font-weight: 600; transition: background .1s, box-shadow .1s; }
+  .opt .av { width: 40px; font-size: 19px; }
+  .opt.sel { background: rgba(242,169,59,.18); box-shadow: inset 0 0 0 2px var(--amber); }
+  .opt.skip { justify-content: center; color: var(--mist); }
+  .sticky { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); margin-top: auto; padding-top: 8px; }
+  .note { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.06); font-size: .92em; line-height: 1.35; }
+  .note.bad { box-shadow: inset 4px 0 0 var(--blood); } .note.ok { box-shadow: inset 4px 0 0 var(--moss); }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
+  .chip { padding: 5px 11px; border-radius: 20px; background: rgba(255,255,255,.08); font-size: .85em; }
+  .chip.dead { text-decoration: line-through; opacity: .5; }
+  .ghost { font-size: 70px; line-height: 1; filter: drop-shadow(0 0 20px rgba(170,179,216,.5)); animation: float 3s infinite ease-in-out; }
+  @keyframes float { 50% { transform: translateY(-10px); } }
+  #offline { position: fixed; top: 0; left: 0; right: 0; background: var(--blood); color: #fff; text-align: center; font-size: 13px; padding: calc(4px + env(safe-area-inset-top)) 0 4px; z-index: 9; display: none; }
+</style>
+</head>
+<body>
+<div id="offline">Reconnecting…</div>
+<div id="app"></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const app = document.getElementById('app');
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const qs = new URLSearchParams(location.search);
+let S = null, deadline = null, sel = null, lastKey = '', joinErr = '', built = false;
+const load = () => { try { return JSON.parse(localStorage.lf_seat || 'null'); } catch (e) { return null; } };
+const save = (v) => v ? localStorage.lf_seat = JSON.stringify(v) : localStorage.removeItem('lf_seat');
+const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch (e) {} };
+
+// tiny synthesized tap so no audio files are needed
+let actx; function tap() { try { const A = window.AudioContext || window.webkitAudioContext; if (!A) return; actx = actx || new A(); if (actx.state === 'suspended') actx.resume();
+  const o = actx.createOscillator(), g = actx.createGain(), t = actx.currentTime; o.frequency.value = 520; g.gain.setValueAtTime(.06, t); g.gain.exponentialRampToValueAtTime(.0001, t + .07);
+  o.connect(g).connect(actx.destination); o.start(t); o.stop(t + .08); } catch (e) {} }
+
+// ----- connection + seamless reconnect -----
+socket.on('connect', () => {
+  document.getElementById('offline').style.display = 'none';
+  const seat = load(), want = (qs.get('room') || '').toUpperCase();
+  if (seat && (!want || want === seat.code)) socket.emit('player:rejoin', seat, (r) => { if (!r.ok) { save(null); S = null; render(); } });
+  else render();
+});
+socket.on('disconnect', () => { document.getElementById('offline').style.display = 'block'; });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !socket.connected) socket.connect(); });
+socket.on('state', (s) => { S = s; deadline = s.remaining != null ? Date.now() + s.remaining : null; render(); });
+socket.on('kicked', () => { save(null); S = null; joinErr = 'The host removed you from the room.'; render(); });
+socket.on('replaced', () => { S = null; joinErr = 'This seat was opened on another device.'; built = false; render(); });
+
+function join(code, name) {
+  socket.emit('player:join', { code, name }, (r) => {
+    if (!r.ok) { joinErr = r.error; return render(); }
+    joinErr = ''; save({ code: r.code, token: r.token, name });
+    history.replaceState(null, '', '/play?room=' + r.code);
+  });
+}
+
+// ----- views -----
+const av = (p) => `<div class="av" style="--h:${p.hue}">${esc(p.name[0].toUpperCase())}</div>`;
+const opt = (p) => `<button class="opt ${sel === p.pid ? 'sel' : ''}" data-pid="${p.pid}">${av(p)}<span>${esc(p.name)}</span></button>`;
+const chips = (s) => `<div class="chips">${s.players.map((p) => `<span class="chip ${p.alive ? '' : 'dead'}">${esc(p.name)}${!p.alive && p.roleName ? ' · ' + esc(p.roleName) : ''}</span>`).join('')}</div>`;
+const nameOf = (s, pid) => (s.players.find((p) => p.pid === pid) || {}).name || '';
+
+function renderJoin() {
+  built = false;
+  const seat = load();
+  app.innerHTML = `<div class="center"><div class="eyebrow">A game of whispers and lies</div><h1>Lanternfall</h1>
+    <form id="f"><div><label for="code">Room code (on the TV)</label><input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" placeholder="ABCD" value="${esc((qs.get('room') || '').toUpperCase().slice(0, 4))}"></div>
+    <div><label for="name">Your name</label><input id="name" maxlength="12" autocomplete="off" placeholder="Name" value="${esc((seat && seat.name) || '')}"></div>
+    <div class="err">${esc(joinErr)}</div><button class="btn">Join</button></form></div>`;
+  const f = document.getElementById('f'), c = document.getElementById('code');
+  c.oninput = () => { c.value = c.value.toUpperCase().replace(/[^A-Z]/g, ''); };
+  f.onsubmit = (e) => { e.preventDefault(); tap(); const code = c.value.trim(), name = document.getElementById('name').value.trim();
+    if (code.length !== 4) { joinErr = 'The code is 4 letters.'; return render(); }
+    if (!name) { joinErr = 'Enter a name.'; return render(); }
+    join(code, name); };
+}
+
+function build() { // static shell so the peek card is never re-created mid-press
+  app.innerHTML = `<header><div id="hav"></div><div class="who"><b id="hname"></b><small id="hsub"></small></div><div class="timer" id="timer"></div></header>
+    <div id="card" class="parchment" hidden><div class="face front"><div class="team" id="cteam"></div><h2 id="crole"></h2><p id="cdesc"></p><p id="cmates" style="font-weight:700"></p></div>
+    <div class="face back"><b>Hold to peek</b><small style="color:var(--mist)">your secret role</small></div></div><div class="panel" id="panel"></div>`;
+  const card = document.getElementById('card');
+  const show = (e) => { e.preventDefault(); card.classList.add('peek'); }, hide = () => card.classList.remove('peek');
+  card.addEventListener('pointerdown', show); ['pointerup', 'pointerleave', 'pointercancel'].forEach((ev) => card.addEventListener(ev, hide));
+  card.addEventListener('contextmenu', (e) => e.preventDefault());
+  addEventListener('blur', hide);
+  built = true;
+}
+
+function render() {
+  if (!S || !S.me) return renderJoin();
+  if (!built) build();
+  const s = S, me = s.me, key = s.phase + s.round;
+  if (key !== lastKey) { sel = null; if (lastKey) buzz(s.phase === 'roles' ? [80, 60, 80] : 40); lastKey = key; }
+  const meP = s.players.find((p) => p.pid === me.pid) || { name: me.name, hue: 40 };
+  document.getElementById('hav').innerHTML = av(meP);
+  document.getElementById('hname').textContent = me.name;
+  document.getElementById('hsub').textContent = `Room ${s.code}` + (s.phase !== 'lobby' && s.phase !== 'end' ? (me.alive ? ' · alive' : ' · ghost') : '');
+  const card = document.getElementById('card');
+  card.hidden = !me.role || s.phase === 'end';
+  if (me.role) {
+    document.getElementById('cteam').textContent = me.team === 'Alone' ? 'On your own' : 'Team ' + me.team;
+    document.getElementById('cteam').className = 'team t-' + me.team;
+    document.getElementById('crole').textContent = me.roleName;
+    document.getElementById('cdesc').textContent = me.desc;
+    document.getElementById('cmates').textContent = me.mates && me.mates.length ? 'Fellow Mafia: ' + me.mates.map((m) => m.name).join(', ')
+      : me.notes && me.notes.length ? me.notes.map((n) => `${n.name}: ${n.suspicious ? 'Suspicious' : 'Innocent'}`).join(' · ') : '';
+  }
+  const others = s.players.filter((p) => p.alive && p.pid !== me.pid);
+  let h = '';
+
+  if (s.phase === 'lobby') {
+    h = `<div class="center"><div class="eyebrow">You're in</div><h1>Watch the TV</h1><p class="muted">The host starts once at least ${s.min} players have joined.</p>${chips(s)}</div>`;
+  } else if (s.phase === 'end') {
+    const won = s.winner === 'town' ? me.team === 'Town' : s.winner === 'mafia' ? me.role === 'mafia' : me.role === 'jester';
+    h = `<div class="center"><div class="eyebrow">Game over</div><h1>${won ? 'You win' : 'You lose'}</h1>
+      <p>${{ town: 'The Town rooted out the Mafia.', mafia: 'The Mafia took the town.', jester: 'The Jester got themselves voted out.' }[s.winner]}</p>
+      <p class="muted">You were the <b style="color:var(--amber-hi)">${esc(me.roleName)}</b>. Waiting for the host to start another round.</p></div>`;
+  } else if (!me.alive) {
+    h = `<div class="center"><div class="ghost">👻</div><h2>You are a ghost</h2><p class="muted">You can watch, but the dead don't talk. No hints, no pointing.</p>${chips(s)}</div>`;
+  } else if (s.phase === 'roles') {
+    h = `<div class="center"><div class="eyebrow">Your role is dealt</div><h2>Press and hold the card</h2><p class="muted">Tilt your phone away from your neighbours first. Night falls in a moment.</p></div>`;
+  } else if (s.phase === 'night') {
+    const cfg = { mafia: ['Choose who to eliminate', 'Eliminate', others.filter((p) => !(me.mates || []).some((m) => m.pid === p.pid))],
+      doctor: ['Choose who to protect', 'Protect', s.players.filter((p) => p.alive)],
+      sheriff: ['Choose who to investigate', 'Investigate', others] }[me.role] || ['Choose someone to keep watch over', 'Keep watch', others];
+    if (me.done) {
+      let extra = '';
+      const n = me.notes && me.notes[me.notes.length - 1];
+      if (me.role === 'sheriff' && n && n.round === s.round) extra = `<div class="note ${n.suspicious ? 'bad' : 'ok'}"><b>${esc(n.name)}</b> is <b>${n.suspicious ? 'Suspicious' : 'Innocent'}</b>.</div>`;
+      else extra = `<p class="muted">Your pick: ${esc(nameOf(s, me.myTarget))}</p>`;
+      h = `<div class="center"><div class="eyebrow">Night ${s.round}</div><h2>Done. Wait for dawn.</h2>${extra}${mateNotes(me)}</div>`;
+    } else {
+      h = `<div class="eyebrow">Night ${s.round}</div><h2>${cfg[0]}</h2>${mateNotes(me)}<div class="list">${cfg[2].map(opt).join('')}</div>
+        <div class="sticky"><button class="btn" id="go" ${sel ? '' : 'disabled'}>${cfg[1]}</button></div>`;
+    }
+  } else if (s.phase === 'day') {
+    const n = s.lastNight || {};
+    h = `<div class="center"><div class="eyebrow">Day ${s.round}</div><h2>${n.killed ? esc(n.killed.name) + ' was killed' : 'Nobody died last night'}</h2>
+      <p class="muted">Talk it out loud. Voting opens when the timer ends.</p>${chips(s)}</div>`;
+  } else if (s.phase === 'vote') {
+    if (me.myVote) h = `<div class="center"><div class="eyebrow">The trial</div><h2>Vote cast</h2><p class="muted">${me.myVote === 'skip' ? 'You skipped.' : 'You voted for ' + esc(nameOf(s, me.myVote)) + '.'} Watch the TV.</p></div>`;
+    else h = `<div class="eyebrow">The trial</div><h2>Who do you send away?</h2><div class="list">${others.map(opt).join('')}
+      <button class="opt skip ${sel === 'skip' ? 'sel' : ''}" data-pid="skip">Skip Vote</button></div>
+      <div class="sticky"><button class="btn" id="go" ${sel ? '' : 'disabled'}>Cast vote</button></div>`;
+  } else if (s.phase === 'verdict') {
+    const t = s.lastTrial || {};
+    h = `<div class="center"><div class="eyebrow">The verdict</div><h2>${t.eliminated ? esc(t.eliminated.name) + ' was the ' + esc(t.eliminated.roleName) : 'No majority. Nobody is sent away.'}</h2><p class="muted">Night is coming.</p></div>`;
+  }
+  const panel = document.getElementById('panel');
+  panel.innerHTML = h;
+  panel.querySelectorAll('.opt').forEach((b) => b.onclick = () => { sel = b.dataset.pid; tap(); buzz(15); render(); });
+  const go = document.getElementById('go');
+  if (go) go.onclick = () => { if (!sel) return; tap(); buzz(30); socket.emit(s.phase === 'night' ? 'player:night' : 'player:vote', { target: sel }); };
+}
+function mateNotes(me) {
+  if (me.role !== 'mafia' || !me.mateVotes || !me.mateVotes.length) return '';
+  return me.mateVotes.map((v) => `<div class="note bad">${esc(v.name)} chose <b>${esc(v.target)}</b></div>`).join('');
+}
+setInterval(() => {
+  const t = document.getElementById('timer'); if (!t) return;
+  if (!deadline || !S) { t.textContent = ''; return; }
+  const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  t.textContent = sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : sec;
+}, 250);
+</script>
+</body>
+</html>

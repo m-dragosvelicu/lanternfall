@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lanternfall</title>
+<link rel="stylesheet" href="/style.css">
+<style>
+  body { font-size: clamp(16px, 1.55vw, 34px); overflow: hidden; }
+  #sky { position: fixed; inset: 0; z-index: 0; transition: background 2.5s;
+    background: radial-gradient(120% 90% at 50% 110%, #2a2f66 0%, var(--deep) 45%, var(--night) 100%); }
+  body.day #sky { background: radial-gradient(120% 90% at 50% 115%, #e08a3c 0%, #6b3f5e 38%, #1d2350 75%, #0d1230 100%); }
+  body.night #sky { background: radial-gradient(120% 90% at 50% 120%, #141a44 0%, #080c22 55%, #03040d 100%); }
+  #stars { position: fixed; inset: 0; z-index: 0; opacity: .35; transition: opacity 2.5s; }
+  body.night #stars { opacity: 1; } body.day #stars { opacity: .08; }
+  #stars i { position: absolute; border-radius: 50%; background: #fff; animation: tw 4s infinite ease-in-out; }
+  @keyframes tw { 50% { opacity: .2; } }
+  #moon { position: fixed; z-index: 0; top: 7vh; right: 9vw; width: 13vh; height: 13vh; border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #fff8dc, #d9cfa0 70%); box-shadow: 0 0 9vh 2vh rgba(255,244,200,.28);
+    opacity: 0; transform: translateY(6vh); transition: opacity 2.5s, transform 2.5s; }
+  body.night #moon { opacity: 1; transform: none; }
+  #stage { position: relative; z-index: 1; height: 100vh; padding: 4vh 5vw; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3vh; text-align: center; }
+  .eyebrow { font-family: var(--serif); letter-spacing: .35em; text-transform: uppercase; color: var(--amber); font-size: .8em; }
+  h1 { font-size: 4.2em; line-height: 1; text-shadow: 0 0 40px rgba(242,169,59,.35); }
+  h2 { font-size: 2.6em; line-height: 1.1; }
+  .sub { color: var(--mist); font-size: 1.1em; max-width: 30em; }
+  #timer { position: fixed; z-index: 2; top: 3vh; left: 4vw; font-family: var(--serif); font-size: 3.2em; font-variant-numeric: tabular-nums;
+    color: var(--amber-hi); text-shadow: 0 0 24px rgba(242,169,59,.5); min-width: 2.2em; text-align: left; }
+  #timer.low { color: var(--blood); animation: pulse 1s infinite; }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  #corner { position: fixed; z-index: 2; bottom: 2.5vh; left: 4vw; right: 4vw; display: flex; justify-content: space-between; align-items: center; color: var(--mist); font-size: .7em; }
+  #corner b { color: var(--amber); letter-spacing: .2em; font-family: var(--serif); font-size: 1.3em; }
+  #mute { opacity: .7; padding: .3em .6em; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--line); }
+
+  /* lobby */
+  .lobby { display: grid; grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.3fr); gap: 5vw; align-items: center; width: 100%; }
+  .join { padding: 3vh 2.5vw; display: flex; flex-direction: column; align-items: center; gap: 1.5vh; }
+  .join .code { font-family: var(--serif); font-size: 5.5em; letter-spacing: .18em; font-weight: 700; line-height: 1; margin-right: -.18em; }
+  .join img { width: min(30vh, 22vw); height: auto; border-radius: 8px; display: block; }
+  .join .url { font-size: .85em; font-weight: 600; word-break: break-all; }
+  .join small { letter-spacing: .25em; text-transform: uppercase; font-size: .6em; opacity: .7; }
+  .grid { display: flex; flex-wrap: wrap; justify-content: center; gap: 2.2vh 1.8vw; }
+  .pl { width: 6.2em; display: flex; flex-direction: column; align-items: center; gap: .35em; position: relative; }
+  .pl .av { width: 3.6em; font-size: 1em; } .pl .av span { font-size: 1.7em; }
+  .pl .nm { font-weight: 600; font-size: .85em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pl .tag { font-size: .62em; color: var(--mist); letter-spacing: .08em; text-transform: uppercase; min-height: 1.2em; }
+  .pl.off .av { opacity: .35; } .pl.off .tag { color: var(--blood); }
+  .pl.dead .nm { text-decoration: line-through; opacity: .55; }
+  .pl.dead::after { content: "✝"; position: absolute; top: .55em; font-size: 2em; color: var(--blood); font-family: var(--serif); pointer-events: none; }
+  .lobby .pl { cursor: pointer; }
+  .enter .pl { animation: pop .5s both; }
+  @keyframes pop { from { transform: scale(.4); opacity: 0; } }
+  .btn.big { font-size: 1.5em; }
+
+  /* reveal */
+  .card { padding: 3.5vh 4vw; max-width: 80vw; }
+  .card h2 { font-size: 3em; } .card .role { font-family: var(--serif); font-size: 1.5em; margin-top: .3em; }
+  .card .role b { color: #8c1d18; letter-spacing: .08em; text-transform: uppercase; }
+  .card.good .role b { color: #2f6b2a; }
+  .enter .card { animation: drop 1s .5s both cubic-bezier(.2,1.4,.4,1); }
+  @keyframes drop { from { transform: translateY(-8vh) rotate(-4deg) scale(.7); opacity: 0; } }
+  .enter .fade { animation: fade 1.2s both; } .enter .fade.d2 { animation-delay: 1.6s; }
+  @keyframes fade { from { opacity: 0; transform: translateY(2vh); } }
+
+  /* vote */
+  .tally { width: min(100%, 62em); display: grid; grid-template-columns: 1fr 1fr; gap: 1.4vh 3vw; text-align: left; }
+  .tally.one { grid-template-columns: 1fr; max-width: 34em; }
+  .row { display: grid; grid-template-columns: 2.4em 8em 1fr 1.6em; align-items: center; gap: .7em; }
+  .row .av { width: 2.4em; } .row .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row .nm small { color: var(--moss); margin-left: .3em; }
+  .bar { height: 1.1em; border-radius: 1em; background: rgba(255,255,255,.08); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 1em; background: linear-gradient(90deg, var(--amber), var(--blood)); transition: width .4s cubic-bezier(.2,1.3,.4,1); }
+  .row .n { font-family: var(--serif); font-size: 1.5em; font-weight: 700; text-align: right; color: var(--amber-hi); }
+  .win h1 { font-size: 5em; } .win.mafia h1 { color: var(--blood); text-shadow: 0 0 50px rgba(200,68,60,.6); }
+  .win.town h1 { color: var(--moss); } .win.jester h1 { color: #d68bff; }
+  .win .pl .tag { color: var(--amber-hi); font-weight: 700; } .win .pl.r-mafia .tag { color: var(--blood); } .win .pl.r-jester .tag { color: #d68bff; }
+</style>
+</head>
+<body>
+<div id="sky"></div><div id="stars"></div><div id="moon"></div>
+<div id="timer"></div>
+<main id="stage"></main>
+<div id="corner"><span id="roomtag"></span><button id="mute">Sound: on</button></div>
+<script src="/socket.io/socket.io.js"></script>
+<script>
+const socket = io();
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+let S = null, base = location.origin, deadline = null, lastKey = '', lastVotes = 0, lastCount = 0, lastSec = null;
+
+// ----- stars -----
+(() => { let h = ''; for (let i = 0; i < 140; i++) { const s = Math.random() * 2.2 + .6;
+  h += `<i style="left:${Math.random()*100}%;top:${Math.random()*85}%;width:${s}px;height:${s}px;animation-delay:${-Math.random()*4}s"></i>`; }
+  $('#stars').innerHTML = h; })();
+
+// ----- synthesized sound (Web Audio, no files) -----
+let actx, master, muted = localStorage.lf_mute === '1';
+function audio() {
+  if (!actx) { const A = window.AudioContext || window.webkitAudioContext; if (!A) return null;
+    actx = new A(); master = actx.createGain(); master.gain.value = muted ? 0 : .9; master.connect(actx.destination); }
+  if (actx.state === 'suspended') actx.resume();
+  return actx;
+}
+function tone(f, at, len, type = 'sine', vol = .15, f2) {
+  const c = audio(); if (!c) return; const t = c.currentTime + at, o = c.createOscillator(), g = c.createGain();
+  o.type = type; o.frequency.setValueAtTime(f, t); if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + len);
+  g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + .015); g.gain.exponentialRampToValueAtTime(.0001, t + len);
+  o.connect(g).connect(master); o.start(t); o.stop(t + len + .05);
+}
+const sfx = {
+  join() { tone(660, 0, .14, 'triangle', .12, 990); },
+  night() { [659, 523, 440, 330].forEach((f, i) => { tone(f, i * .55, 2.4, 'sine', .14); tone(f * 2.01, i * .55, 1.6, 'sine', .04); }); },
+  morning() { [0, .9].forEach((t) => { tone(523, t, 1.8, 'sine', .2); tone(1046, t, 1.2, 'sine', .08); tone(1568, t, .7, 'sine', .04); });
+    tone(520, 2, .16, 'sawtooth', .06, 860); tone(860, 2.18, .22, 'sawtooth', .06, 900); tone(900, 2.42, .6, 'sawtooth', .06, 560); },
+  tick() { tone(1100, 0, .04, 'square', .05); },
+  vote() { tone(420, 0, .09, 'triangle', .14, 300); },
+  gavel() { tone(180, 0, .12, 'square', .2, 90); tone(180, .3, .12, 'square', .2, 90); },
+  reveal() { tone(70, 0, 1.8, 'sawtooth', .22, 38); tone(233, .05, 1.4, 'triangle', .1); tone(247, .05, 1.4, 'triangle', .1); tone(466, .05, 1, 'sine', .05); },
+  saved() { [523, 659, 784].forEach((f, i) => tone(f, i * .14, .9, 'sine', .14)); },
+  win() { [523, 659, 784, 1046, 784, 1046].forEach((f, i) => tone(f, i * .16, .5, 'triangle', .16)); tone(1046, 1, 1.4, 'triangle', .16); },
+  lose() { [392, 370, 349, 262].forEach((f, i) => tone(f, i * .3, .7, 'sawtooth', .1)); },
+};
+const play = (n) => { if (actx || audio()) try { sfx[n](); } catch (e) {} };
+$('#mute').onclick = () => { muted = !muted; localStorage.lf_mute = muted ? '1' : '0'; audio(); if (master) master.gain.value = muted ? 0 : .9; paintMute(); };
+function paintMute() { $('#mute').textContent = 'Sound: ' + (muted ? 'off' : 'on'); } paintMute();
+addEventListener('pointerdown', () => audio());
+
+// ----- connection -----
+fetch('/api/info').then((r) => r.json()).then((d) => { base = d.base; if (S) render(true); }).catch(() => {});
+socket.on('connect', () => {
+  const saved = JSON.parse(sessionStorage.lf_host || 'null');
+  if (saved) socket.emit('host:rejoin', saved, (r) => { if (!r.ok) { sessionStorage.removeItem('lf_host'); S = null; render(true); } });
+  else render(true);
+});
+socket.on('state', (s) => { S = s; deadline = s.remaining != null ? Date.now() + s.remaining : null; render(); });
+function createRoom() { audio(); socket.emit('host:create', (r) => { if (r.ok) sessionStorage.lf_host = JSON.stringify({ code: r.code, hostToken: r.hostToken }); }); }
+
+// ----- rendering -----
+const av = (p) => `<div class="av" style="--h:${p.hue}"><span>${esc(p.name[0].toUpperCase())}</span></div>`;
+const pl = (p, tag = '', cls = '') => `<div class="pl ${p.alive ? '' : 'dead'} ${p.connected ? '' : 'off'} ${cls}" data-pid="${p.pid}">${av(p)}<div class="nm">${esc(p.name)}</div><div class="tag">${tag}</div></div>`;
+const roster = (s, tagFn) => `<div class="grid">${s.players.map((p) => pl(p, tagFn ? tagFn(p) : (!p.connected ? 'away' : p.alive ? '' : esc(p.roleName || '')))).join('')}</div>`;
+
+function nightCard(n) {
+  if (!n) return '';
+  if (n.killed) return `<div class="card parchment"><div class="eyebrow" style="color:#8c1d18">Found at dawn</div><h2>${esc(n.killed.name)}</h2><div class="role">They were the <b>${esc(n.killed.roleName)}</b></div></div>`;
+  if (n.saved) return `<div class="card parchment good"><div class="eyebrow" style="color:#2f6b2a">A close call</div><h2>Nobody died</h2><div class="role">The Mafia struck, but <b>the Doctor</b> saved their victim.</div></div>`;
+  return `<div class="card parchment good"><div class="eyebrow" style="color:#2f6b2a">A quiet night</div><h2>Nobody died</h2><div class="role">The town wakes unharmed.</div></div>`;
+}
+function trialCard(t) {
+  if (t && t.eliminated) return `<div class="card parchment ${t.eliminated.role === 'mafia' ? 'good' : ''}"><div class="eyebrow" style="color:#8c1d18">The town has spoken</div><h2>${esc(t.eliminated.name)}</h2><div class="role">was the <b>${esc(t.eliminated.roleName)}</b></div></div>`;
+  return `<div class="card parchment"><div class="eyebrow" style="color:#5a4a2a">No majority</div><h2>Nobody is sent away</h2><div class="role">The town could not agree.</div></div>`;
+}
+
+function render(force) {
+  const st = $('#stage');
+  if (!S) {
+    document.body.className = '';
+    st.className = 'enter'; $('#roomtag').textContent = ''; $('#timer').textContent = '';
+    st.innerHTML = `<div class="eyebrow fade">A game of whispers and lies</div><h1 class="fade">Lanternfall</h1>
+      <p class="sub fade">One screen for the room. Every phone a secret. 4 to 12 players.</p>
+      <button class="btn big fade d2" id="create">Create Room</button>`;
+    $('#create').onclick = createRoom; lastKey = 'home'; return;
+  }
+  const s = S, key = s.phase + s.round, changed = key !== lastKey || force === true;
+  document.body.className = s.phase === 'night' || s.phase === 'roles' ? 'night' : (s.phase === 'day' || s.phase === 'vote' || s.phase === 'verdict') ? 'day' : '';
+  st.className = changed ? 'enter' : '';
+  $('#roomtag').innerHTML = `Room <b>${s.code}</b> &nbsp; ${base.replace(/^https?:\/\//, '')}/play`;
+  const living = s.players.filter((p) => p.alive).length;
+  let h = '';
+
+  if (s.phase === 'lobby') {
+    const url = `${base}/play?room=${s.code}`, n = s.players.filter((p) => p.connected).length;
+    h = `<div class="lobby"><div class="join parchment"><small>Room code</small><div class="code">${s.code}</div>
+        <img src="/qr.svg?d=${encodeURIComponent(url)}" alt="QR code to join"><div class="url">${esc(base.replace(/^https?:\/\//, ''))}/play</div><small>Scan, or open the link and type the code</small></div>
+      <div style="display:flex;flex-direction:column;gap:3vh;align-items:center">
+        <div><div class="eyebrow">Lanternfall</div><h2>${n ? `${n} at the table` : 'Waiting for players'}</h2></div>
+        ${roster(s, (p) => p.connected ? '' : 'away')}
+        <button class="btn big" id="start" ${n < s.min ? 'disabled' : ''}>${n < s.min ? `Need ${s.min - n} more` : 'Start the Night'}</button>
+        <div class="sub" style="font-size:.7em">${s.players.length ? 'Tap a player to remove them.' : ''}</div></div></div>`;
+    if (s.players.length > lastCount) play('join');
+    lastCount = s.players.length;
+  } else if (s.phase === 'roles') {
+    h = `<div class="eyebrow fade">The roles are dealt</div><h1 class="fade">Check your phone</h1>
+      <p class="sub fade d2">Press and hold your card to peek. Keep it away from your neighbours.</p>${roster(s)}`;
+  } else if (s.phase === 'night') {
+    h = `<div class="eyebrow fade">Night ${s.round}</div><h1 class="fade">The town sleeps</h1>
+      <p class="sub fade d2">Everyone, eyes on your own phone. Somewhere out there, the Mafia is choosing.</p>
+      <h2 style="color:var(--amber-hi)">${s.ready.done} / ${s.ready.total} ready</h2>${roster(s)}`;
+  } else if (s.phase === 'day') {
+    h = `<div class="eyebrow fade">Day ${s.round}</div>${nightCard(s.lastNight)}
+      <p class="sub fade d2">Talk it out. Who do you trust? ${living} remain.</p>${roster(s)}
+      <button class="btn" id="skip">Skip to Vote</button>`;
+  } else if (s.phase === 'vote') {
+    const al = s.players.filter((p) => p.alive);
+    h = `<div class="eyebrow">Day ${s.round} · the trial</div><h2>Vote on your phone</h2>
+      <div class="tally ${al.length <= 6 ? 'one' : ''}">${al.map((p) => { const n = s.votes.tally[p.pid] || 0;
+        return `<div class="row">${av(p)}<div class="nm">${esc(p.name)}${s.votes.voted.includes(p.pid) ? '<small>✓</small>' : ''}</div><div class="bar"><i style="width:${(n / al.length) * 100}%"></i></div><div class="n">${n || ''}</div></div>`; }).join('')}
+        <div class="row"><div></div><div class="nm" style="color:var(--mist)">Skip vote</div><div class="bar"><i style="width:${(s.votes.skip / al.length) * 100}%;background:var(--mist)"></i></div><div class="n">${s.votes.skip || ''}</div></div></div>
+      <p class="sub">${s.votes.voted.length} of ${al.length} voted. More than half needed: ${Math.floor(al.length / 2) + 1}.</p>`;
+    if (s.votes.voted.length > lastVotes) play('vote');
+    lastVotes = s.votes.voted.length;
+  } else if (s.phase === 'verdict') {
+    h = `${trialCard(s.lastTrial)}<div class="fade d2">${roster(s)}</div>`;
+  } else if (s.phase === 'end') {
+    const w = s.winner, title = { town: 'The Town Wins', mafia: 'The Mafia Wins', jester: 'The Jester Wins' }[w];
+    const line = { town: 'Every last Mafioso has been rooted out.', mafia: 'The Mafia now controls the town.', jester: `${esc(s.lastTrial && s.lastTrial.eliminated ? s.lastTrial.eliminated.name : 'The Jester')} fooled you all into voting them out.` }[w];
+    h = `<div class="win ${w}" style="display:contents"><div class="eyebrow fade">Game over</div><h1 class="fade">${title}</h1><p class="sub fade">${line}</p>
+      <div class="grid">${s.players.map((p) => pl(p, esc(p.roleName), 'r-' + p.role)).join('')}</div>
+      <button class="btn big fade d2" id="again">Play Again</button></div>`;
+  }
+  st.innerHTML = h;
+
+  if (changed) {
+    lastVotes = 0;
+    if (force !== true) ({ night: () => play('night'), vote: () => play('gavel'),
+      day: () => { play('morning'); setTimeout(() => play(s.lastNight && s.lastNight.killed ? 'reveal' : 'saved'), 2700); },
+      verdict: () => setTimeout(() => play(s.lastTrial && s.lastTrial.eliminated ? 'reveal' : 'saved'), 500),
+      end: () => play(s.winner === 'mafia' ? 'lose' : 'win') }[s.phase] || (() => {}))();
+  }
+  lastKey = key;
+  const on = (id, ev) => { const el = document.getElementById(id); if (el) el.onclick = () => { audio(); socket.emit(ev); }; };
+  on('start', 'host:start'); on('skip', 'host:skip'); on('again', 'host:again');
+  if (s.phase === 'lobby') st.querySelectorAll('.pl').forEach((el) => el.onclick = () => { if (confirm('Remove this player?')) socket.emit('host:kick', { pid: el.dataset.pid }); });
+}
+
+setInterval(() => {
+  const t = $('#timer');
+  if (!deadline || !S) { t.textContent = ''; return; }
+  const sec = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+  t.textContent = sec >= 60 ? `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}` : sec;
+  const low = sec <= 10 && S.phase !== 'verdict' && S.phase !== 'roles';
+  t.className = low ? 'low' : '';
+  if (sec !== lastSec && sec > 0 && (S.phase === 'vote' || low)) play('tick');
+  lastSec = sec;
+}, 200);
+</script>
+</body>
+</html>
