@@ -68,7 +68,9 @@
   .row { display: grid; grid-template-columns: 2.4em 8em 1fr 1.6em; align-items: center; gap: .7em; }
   .row .av { width: 2.4em; } .row .nm { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .row .nm small { color: var(--moss); margin-left: .3em; }
-  .bar { height: 1.1em; border-radius: 1em; background: rgba(255,255,255,.08); overflow: hidden; }
+  .bar { height: 1.5em; border-radius: 1em; background: rgba(255,255,255,.08); overflow: hidden; position: relative; }
+  .bar .who { position: absolute; inset: 0; display: flex; align-items: center; gap: .2em; padding: 0 .25em; }
+  .bar .who .av { width: 1.15em; font-size: .9em; box-shadow: 0 0 0 2px rgba(0,0,0,.35); } .bar .who .av span { font-size: .6em; }
   .bar i { display: block; height: 100%; border-radius: 1em; background: linear-gradient(90deg, var(--amber), var(--blood)); transition: width .4s cubic-bezier(.2,1.3,.4,1); }
   .row .n { font-family: var(--serif); font-size: 1.5em; font-weight: 700; text-align: right; color: var(--amber-hi); }
   .win h1 { font-size: 5em; } .win.mafia h1 { color: var(--blood); text-shadow: 0 0 50px rgba(200,68,60,.6); }
@@ -86,7 +88,7 @@
 const socket = io();
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-let S = null, base = location.origin, deadline = null, lastKey = '', lastVotes = 0, lastCount = 0, lastSec = null;
+let S = null, base = location.origin, deadline = null, lastKey = '', lastSig = '', lastCount = 0, lastSec = null;
 
 // ----- stars -----
 (() => { let h = ''; for (let i = 0; i < 140; i++) { const s = Math.random() * 2.2 + .6;
@@ -192,13 +194,16 @@ function render(force) {
       <button class="btn" id="skip">Skip to Vote</button>`;
   } else if (s.phase === 'vote') {
     const al = s.players.filter((p) => p.alive);
+    const who = (t) => `<div class="who">${al.filter((v) => s.votes.map[v.pid] === t).map(av).join('')}</div>`;
+    const sig = JSON.stringify(s.votes.map);
     h = `<div class="eyebrow">Day ${s.round} · the trial</div><h2>Vote on your phone</h2>
       <div class="tally ${al.length <= 6 ? 'one' : ''}">${al.map((p) => { const n = s.votes.tally[p.pid] || 0;
-        return `<div class="row">${av(p)}<div class="nm">${esc(p.name)}${s.votes.voted.includes(p.pid) ? '<small>✓</small>' : ''}</div><div class="bar"><i style="width:${(n / al.length) * 100}%"></i></div><div class="n">${n || ''}</div></div>`; }).join('')}
-        <div class="row"><div></div><div class="nm" style="color:var(--mist)">Skip vote</div><div class="bar"><i style="width:${(s.votes.skip / al.length) * 100}%;background:var(--mist)"></i></div><div class="n">${s.votes.skip || ''}</div></div></div>
-      <p class="sub">${s.votes.voted.length} of ${al.length} voted. More than half needed: ${Math.floor(al.length / 2) + 1}.</p>`;
-    if (s.votes.voted.length > lastVotes) play('vote');
-    lastVotes = s.votes.voted.length;
+        return `<div class="row">${av(p)}<div class="nm">${esc(p.name)}</div><div class="bar"><i style="width:${(n / al.length) * 100}%"></i>${who(p.pid)}</div><div class="n">${n || ''}</div></div>`; }).join('')}
+        <div class="row"><div></div><div class="nm" style="color:var(--mist)">Skip vote</div><div class="bar"><i style="width:${(s.votes.skip / al.length) * 100}%;background:rgba(170,179,216,.45)"></i>${who('skip')}</div><div class="n">${s.votes.skip || ''}</div></div></div>
+      <p class="sub">${s.votes.voted.length} of ${al.length} voted. You can move your vote. More than half needed: ${Math.floor(al.length / 2) + 1}.</p>
+      <button class="btn" id="final">Final: close the vote</button>`;
+    if (sig !== lastSig && s.votes.voted.length) play('vote');
+    lastSig = sig;
   } else if (s.phase === 'verdict') {
     h = `${trialCard(s.lastTrial)}<div class="fade d2">${roster(s)}</div>`;
   } else if (s.phase === 'end') {
@@ -211,7 +216,7 @@ function render(force) {
   st.innerHTML = h;
 
   if (changed) {
-    lastVotes = 0;
+    if (s.phase !== 'vote') lastSig = '';
     if (force !== true) ({ night: () => play('night'), vote: () => play('gavel'),
       day: () => { play('morning'); setTimeout(() => play(s.lastNight && s.lastNight.killed ? 'reveal' : 'saved'), 2700); },
       verdict: () => setTimeout(() => play(s.lastTrial && s.lastTrial.eliminated ? 'reveal' : 'saved'), 500),
@@ -219,7 +224,7 @@ function render(force) {
   }
   lastKey = key;
   const on = (id, ev) => { const el = document.getElementById(id); if (el) el.onclick = () => { audio(); socket.emit(ev); }; };
-  on('start', 'host:start'); on('skip', 'host:skip'); on('again', 'host:again');
+  on('start', 'host:start'); on('skip', 'host:skip'); on('again', 'host:again'); on('final', 'host:final');
   if (s.phase === 'lobby') st.querySelectorAll('.pl').forEach((el) => el.onclick = () => { if (confirm('Remove this player?')) socket.emit('host:kick', { pid: el.dataset.pid }); });
 }
 

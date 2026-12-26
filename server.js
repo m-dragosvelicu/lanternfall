@@ -9,7 +9,7 @@ const QRCode = require('qrcode');
 
 const PORT = process.env.PORT || 3000;
 const SPEED = Number(process.env.SPEED || 1); // >1 shortens timers (testing)
-const SECONDS = { roles: 10, night: 30, day: 90, vote: 30, verdict: 9 };
+const SECONDS = { roles: 10, night: 30, day: 90, vote: 45, verdict: 9 };
 const dur = (k) => (SECONDS[k] * 1000) / SPEED;
 const MIN_PLAYERS = 4;
 const MAX_PLAYERS = 12;
@@ -105,7 +105,7 @@ function publicView(room) {
   if (room.phase === 'vote') {
     const tally = {}; let skip = 0;
     for (const t of Object.values(room.votes)) { if (t === 'skip') skip++; else tally[t] = (tally[t] || 0) + 1; }
-    v.votes = { tally, skip, voted: Object.keys(room.votes) };
+    v.votes = { tally, skip, voted: Object.keys(room.votes), map: room.votes };
   }
   if (room.phase === 'verdict' || end) v.lastTrial = room.lastTrial;
   if (end) v.winner = room.winner;
@@ -125,7 +125,8 @@ function playerView(room, p) {
     me.myTarget = room.night.picks[p.pid] || null;
     if (p.role === 'mafia') {
       me.mateVotes = Object.entries(room.night.mafiaVotes).filter(([pid]) => pid !== p.pid)
-        .map(([pid, t]) => ({ name: byPid(room, pid).name, target: byPid(room, t).name }));
+        .map(([pid, t]) => ({ name: byPid(room, pid).name, targetPid: t, target: byPid(room, t).name }));
+      me.chat = room.night.chat;
     }
   }
   if (room.phase === 'vote') me.myVote = room.votes[p.pid] || null;
@@ -154,18 +155,23 @@ function startGame(room) {
 }
 function startNight(room) {
   room.round++;
-  room.night = { mafiaVotes: {}, doctor: null, picks: {}, done: new Set() };
+  room.night = { mafiaVotes: {}, doctor: null, picks: {}, done: new Set(), chat: [] };
   setPhase(room, 'night', 'night', resolveNight);
 }
 function maybeEndNight(room) {
   const need = alive(room).filter((p) => p.connected);
-  if (need.length && need.every((p) => room.night.done.has(p.pid))) {
-    clearTimeout(room.timer);
-    room.timer = setTimeout(() => resolveNight(room), 1200 / SPEED); // brief beat so the last tap doesn't snap the screen
+  // The Mafia may keep changing their pick, so they only count as ready once they all agree.
+  const picks = need.filter((p) => p.role === 'mafia').map((p) => room.night.mafiaVotes[p.pid]);
+  const agreed = picks.every((t) => t && t === picks[0]);
+  if (room.night.closing) { clearTimeout(room.night.closing); room.night.closing = null; }
+  if (need.length && agreed && need.every((p) => room.night.done.has(p.pid))) {
+    // brief beat so the last tap doesn't snap the screen (and a Mafia change of mind cancels it)
+    room.night.closing = setTimeout(() => resolveNight(room), 1500 / SPEED);
   }
 }
 function resolveNight(room) {
   if (room.phase !== 'night') return;
+  clearTimeout(room.night.closing);
   const counts = {};
   for (const t of Object.values(room.night.mafiaVotes)) counts[t] = (counts[t] || 0) + 1;
   const top = Math.max(0, ...Object.values(counts));
@@ -186,13 +192,6 @@ function startVote(room) {
   if (room.phase !== 'day') return;
   room.votes = {};
   setPhase(room, 'vote', 'vote', resolveVote);
-}
-function maybeEndVote(room) {
-  const need = alive(room).filter((p) => p.connected);
-  if (need.length && need.every((p) => room.votes[p.pid])) {
-    clearTimeout(room.timer);
-    room.timer = setTimeout(() => resolveVote(room), 1200 / SPEED);
-  }
 }
 function resolveVote(room) {
   if (room.phase !== 'vote') return;
@@ -266,6 +265,7 @@ io.on('connection', (socket) => {
     startGame(room);
   });
   socket.on('host:skip', () => { const { room, host } = ctx(); if (host && room.phase === 'day') startVote(room); });
+  socket.on('host:final', () => { const { room, host } = ctx(); if (host && room.phase === 'vote') resolveVote(room); });
   socket.on('host:again', () => {
     const { room, host } = ctx();
     if (!host || room.phase !== 'end') return;
@@ -322,7 +322,8 @@ io.on('connection', (socket) => {
 
   socket.on('player:night', (d) => {
     const { room, p } = ctx();
-    if (!room || !p || room.phase !== 'night' || !p.alive || room.night.done.has(p.pid)) return;
+    if (!room || !p || room.phase !== 'night' || !p.alive) return;
+    if (p.role !== 'mafia' && room.night.done.has(p.pid)) return; // only the Mafia may change their mind
     const t = byPid(room, d && d.target);
     if (!t || !t.alive) return;
     if (p.role === 'mafia') { if (t.role === 'mafia') return; room.night.mafiaVotes[p.pid] = t.pid; }
@@ -334,9 +335,18 @@ io.on('connection', (socket) => {
     broadcast(room);
     maybeEndNight(room);
   });
+  socket.on('player:mafiaChat', (d) => {
+    const { room, p } = ctx();
+    if (!room || !p || room.phase !== 'night' || !p.alive || p.role !== 'mafia') return;
+    const text = String((d && d.text) || '').replace(/[\u0000-\u001f]/g, ' ').trim().slice(0, 80);
+    if (!text) return;
+    room.night.chat.push({ name: p.name, text });
+    if (room.night.chat.length > 30) room.night.chat.shift();
+    for (const m of room.players) if (m.role === 'mafia' && m.socketId) io.to(m.socketId).emit('state', playerView(room, m));
+  });
   socket.on('player:vote', (d) => {
     const { room, p } = ctx();
-    if (!room || !p || room.phase !== 'vote' || !p.alive || room.votes[p.pid]) return;
+    if (!room || !p || room.phase !== 'vote' || !p.alive) return; // votes can be moved until the host calls Final
     const target = d && d.target;
     if (target !== 'skip') {
       const t = byPid(room, target);
@@ -344,7 +354,6 @@ io.on('connection', (socket) => {
     }
     room.votes[p.pid] = target;
     broadcast(room);
-    maybeEndVote(room);
   });
 
   socket.on('disconnect', () => {
@@ -355,7 +364,6 @@ io.on('connection', (socket) => {
     p.connected = false; p.socketId = null;
     broadcast(room);
     if (room.phase === 'night') maybeEndNight(room);
-    if (room.phase === 'vote') maybeEndVote(room);
   });
 });
 

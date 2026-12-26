@@ -49,6 +49,15 @@
   .sticky { position: sticky; bottom: calc(10px + env(safe-area-inset-bottom)); margin-top: auto; padding-top: 8px; }
   .note { padding: 12px 14px; border-radius: 12px; background: rgba(255,255,255,.06); font-size: .92em; line-height: 1.35; }
   .note.bad { box-shadow: inset 4px 0 0 var(--blood); } .note.ok { box-shadow: inset 4px 0 0 var(--moss); }
+  .opt .tags { margin-left: auto; display: flex; gap: 4px; flex-wrap: wrap; justify-content: flex-end; }
+  .opt .tag { font-size: 12px; font-weight: 700; padding: 3px 8px; border-radius: 10px; background: var(--blood); color: #fff; }
+  .opt .tag.you { background: var(--amber); color: var(--ink); }
+  .chat { display: flex; flex-direction: column; gap: 6px; }
+  .chat .msgs { display: flex; flex-direction: column; gap: 4px; max-height: 120px; overflow-y: auto; font-size: .9em; }
+  .chat .msgs b { color: #ff9c94; }
+  .chat form { flex-direction: row; gap: 8px; }
+  .chat input { font-size: 16px; text-align: left; padding: 10px 12px; letter-spacing: 0; }
+  .chat button { flex: none; width: auto; min-height: 0; padding: 0 16px; border-radius: 12px; background: var(--mid); font-weight: 700; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; }
   .chip { padding: 5px 11px; border-radius: 20px; background: rgba(255,255,255,.08); font-size: .85em; }
   .chip.dead { text-decoration: line-through; opacity: .5; }
@@ -167,14 +176,25 @@ function render() {
     const cfg = { mafia: ['Choose who to eliminate', 'Eliminate', others.filter((p) => !(me.mates || []).some((m) => m.pid === p.pid))],
       doctor: ['Choose who to protect', 'Protect', s.players.filter((p) => p.alive)],
       sheriff: ['Choose who to investigate', 'Investigate', others] }[me.role] || ['Choose someone to keep watch over', 'Keep watch', others];
-    if (me.done) {
+    if (me.role === 'mafia') {
+      const tags = (p) => { const t = (me.mateVotes || []).filter((v) => v.targetPid === p.pid).map((v) => `<span class="tag">${esc(v.name)}</span>`);
+        if (me.myTarget === p.pid) t.unshift('<span class="tag you">You</span>'); return t.length ? `<span class="tags">${t.join('')}</span>` : ''; };
+      const row = (p) => `<button class="opt ${sel === p.pid ? 'sel' : ''}" data-pid="${p.pid}">${av(p)}<span>${esc(p.name)}</span>${tags(p)}</button>`;
+      const team = (me.mates || []).some((m) => m.alive);
+      h = `<div class="eyebrow">Night ${s.round}</div><h2>${cfg[0]}</h2>
+        ${team ? `<p class="muted" style="margin:0">You can change your pick. The night ends early once you all agree.</p>` : ''}
+        <div class="list">${cfg[2].map(row).join('')}</div>
+        <div><button class="btn" id="go" ${sel && sel !== me.myTarget ? '' : 'disabled'}>${me.myTarget ? (sel && sel !== me.myTarget ? 'Change pick' : 'Picked: ' + esc(nameOf(s, me.myTarget))) : cfg[1]}</button></div>
+        ${team ? `<div class="chat"><div class="msgs" id="msgs">${(me.chat || []).map((c) => `<div><b>${esc(c.name)}:</b> ${esc(c.text)}</div>`).join('')}</div>
+          <form id="chatf"><input id="chatin" maxlength="80" autocomplete="off" placeholder="Whisper to the Mafia"><button>Send</button></form></div>` : ''}`;
+    } else if (me.done) {
       let extra = '';
       const n = me.notes && me.notes[me.notes.length - 1];
       if (me.role === 'sheriff' && n && n.round === s.round) extra = `<div class="note ${n.suspicious ? 'bad' : 'ok'}"><b>${esc(n.name)}</b> is <b>${n.suspicious ? 'Suspicious' : 'Innocent'}</b>.</div>`;
       else extra = `<p class="muted">Your pick: ${esc(nameOf(s, me.myTarget))}</p>`;
-      h = `<div class="center"><div class="eyebrow">Night ${s.round}</div><h2>Done. Wait for dawn.</h2>${extra}${mateNotes(me)}</div>`;
+      h = `<div class="center"><div class="eyebrow">Night ${s.round}</div><h2>Done. Wait for dawn.</h2>${extra}</div>`;
     } else {
-      h = `<div class="eyebrow">Night ${s.round}</div><h2>${cfg[0]}</h2>${mateNotes(me)}<div class="list">${cfg[2].map(opt).join('')}</div>
+      h = `<div class="eyebrow">Night ${s.round}</div><h2>${cfg[0]}</h2><div class="list">${cfg[2].map(opt).join('')}</div>
         <div class="sticky"><button class="btn" id="go" ${sel ? '' : 'disabled'}>${cfg[1]}</button></div>`;
     }
   } else if (s.phase === 'day') {
@@ -182,23 +202,27 @@ function render() {
     h = `<div class="center"><div class="eyebrow">Day ${s.round}</div><h2>${n.killed ? esc(n.killed.name) + ' was killed' : 'Nobody died last night'}</h2>
       <p class="muted">Talk it out loud. Voting opens when the timer ends.</p>${chips(s)}</div>`;
   } else if (s.phase === 'vote') {
-    if (me.myVote) h = `<div class="center"><div class="eyebrow">The trial</div><h2>Vote cast</h2><p class="muted">${me.myVote === 'skip' ? 'You skipped.' : 'You voted for ' + esc(nameOf(s, me.myVote)) + '.'} Watch the TV.</p></div>`;
-    else h = `<div class="eyebrow">The trial</div><h2>Who do you send away?</h2><div class="list">${others.map(opt).join('')}
-      <button class="opt skip ${sel === 'skip' ? 'sel' : ''}" data-pid="skip">Skip Vote</button></div>
-      <div class="sticky"><button class="btn" id="go" ${sel ? '' : 'disabled'}>Cast vote</button></div>`;
+    const cur = me.myVote, vopt = (p) => `<button class="opt ${cur === p.pid ? 'sel' : ''}" data-vote="${p.pid}">${av(p)}<span>${esc(p.name)}</span>${cur === p.pid ? '<span class="tags"><span class="tag you">Your vote</span></span>' : ''}</button>`;
+    h = `<div class="eyebrow">The trial</div><h2>Who do you send away?</h2>
+      <p class="muted" style="margin:0">${cur ? 'Tap another name to move your vote.' : 'Tap a name to vote.'} It locks when the host calls Final.</p>
+      <div class="list">${others.map(vopt).join('')}<button class="opt skip ${cur === 'skip' ? 'sel' : ''}" data-vote="skip">Skip Vote${cur === 'skip' ? ' (your vote)' : ''}</button></div>`;
   } else if (s.phase === 'verdict') {
     const t = s.lastTrial || {};
     h = `<div class="center"><div class="eyebrow">The verdict</div><h2>${t.eliminated ? esc(t.eliminated.name) + ' was the ' + esc(t.eliminated.roleName) : 'No majority. Nobody is sent away.'}</h2><p class="muted">Night is coming.</p></div>`;
   }
   const panel = document.getElementById('panel');
+  const oldIn = document.getElementById('chatin'), draft = oldIn ? oldIn.value : '', hadFocus = oldIn && document.activeElement === oldIn;
   panel.innerHTML = h;
-  panel.querySelectorAll('.opt').forEach((b) => b.onclick = () => { sel = b.dataset.pid; tap(); buzz(15); render(); });
+  const chatin = document.getElementById('chatin'), msgs = document.getElementById('msgs');
+  if (chatin) { // keep what the player was typing across live updates
+    chatin.value = draft; if (hadFocus) chatin.focus();
+    msgs.scrollTop = msgs.scrollHeight;
+    document.getElementById('chatf').onsubmit = (e) => { e.preventDefault(); const text = chatin.value.trim(); if (text) socket.emit('player:mafiaChat', { text }); chatin.value = ''; };
+  }
+  panel.querySelectorAll('.opt[data-pid]').forEach((b) => b.onclick = () => { sel = b.dataset.pid; tap(); buzz(15); render(); });
+  panel.querySelectorAll('.opt[data-vote]').forEach((b) => b.onclick = () => { tap(); buzz(25); socket.emit('player:vote', { target: b.dataset.vote }); });
   const go = document.getElementById('go');
   if (go) go.onclick = () => { if (!sel) return; tap(); buzz(30); socket.emit(s.phase === 'night' ? 'player:night' : 'player:vote', { target: sel }); };
-}
-function mateNotes(me) {
-  if (me.role !== 'mafia' || !me.mateVotes || !me.mateVotes.length) return '';
-  return me.mateVotes.map((v) => `<div class="note bad">${esc(v.name)} chose <b>${esc(v.target)}</b></div>`).join('');
 }
 setInterval(() => {
   const t = document.getElementById('timer'); if (!t) return;
